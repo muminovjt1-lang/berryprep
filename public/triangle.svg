@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 210">
+  <path d="M65 32V163H239Z" fill="#eff6ff" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M65 145H83V163" fill="none" stroke="#2563eb" stroke-width="2"/>
+  <g fill="#0f172a" font-family="sans-serif" font-size="16">
+    <text x="47" y="27">A</text><text x="46" y="183">B</text><text x="246" y="178">C</text>
+    <text x="44" y="104">6</text><text x="147" y="188">8</text>
+  </g>
+</svg>
