@@ -257,7 +257,7 @@ export function Workspace({ account, catalog, legacy, tests, drops, bonusSets, c
       const known = new Set(previous.attempts.map(({ id }) => id));
       return { drafts: archive(previous, result.id), attempts: [...previous.attempts, ...entries.filter(({ id }) => !known.has(id))].slice(-1600), results: [result, ...previous.results.filter((item) => item.id !== result.id)].slice(0, 60) };
     });
-    if (unsynced) setNotice("Your result is saved in this browser. The Supabase grading keys need the latest schema.");
+    if (unsynced) setNotice("Your result is saved in this browser. The question bank must be imported into Supabase before these attempts can sync.");
     setResultId(result.id);
     setPlaying(false);
     navigateStudy("/my-results");

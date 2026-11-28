@@ -9,6 +9,7 @@ import { numericValue } from "@/lib/questions";
 import type { Feedback, PublicQuestion } from "@/lib/question-types";
 import type { Answer, Attempt, Branch, Result, Session, TestForm } from "@/lib/study-types";
 import { MathText } from "./math-text";
+import { ModuleReview } from "./module-review";
 import { FigureViewer } from "./figure-viewer";
 import { LineReader } from "./line-reader";
 import { MathReference } from "./math-reference";
@@ -30,31 +31,36 @@ function timeLabel(seconds: number) {
   return `${String(Math.floor(seconds/60)).padStart(2,"0")}:${String(seconds%60).padStart(2,"0")}`;
 }
 
+function AnswerContent({ question, index }: { question: Extract<PublicQuestion, { type: "mcq" }>; index: number }) {
+  const media = question.presentation?.optionMedia?.[index];
+  if (media) return <img className="answer-art" src={media.image} alt={media.alt} draggable={false} />;
+  return question.presentation ? question.choices[index] : <MathText>{question.choices[index]}</MathText>;
+}
+
 function Solution({ question, entry, review = false }: { question: PublicQuestion; entry: Answer; review?: boolean }) {
   const feedback = entry.feedback;
   if (!feedback) return <div className="solution-card"><strong>No answer submitted</strong><p>Submit a response during a session to unlock its worked solution.</p></div>;
   const tip = desmosTip(question.id);
-  const option = typeof feedback.answer === "number" && question.type === "mcq" ? question.choices[feedback.answer] : `$${feedback.answer}$`;
   return <div className="solution-card" aria-live="polite">
     <div className="solution-header"><span className="feature-icon blue-icon"><Highlighter size={18} /></span><h3>Solution &amp; Explanation</h3><span className={`difficulty ${feedback.isCorrect ? "easy" : "hard"}`}>{!entry.response ? "Unanswered" : feedback.isCorrect ? "Correct" : "Incorrect"}</span></div>
-    <p className="correct-answer"><strong>Correct answer</strong> {question.type === "mcq" ? letters[Number(feedback.answer)] + " · " : ""}<MathText>{option}</MathText></p>
+    <p className="correct-answer"><strong>Correct answer</strong> {question.type === "mcq" ? letters[Number(feedback.answer)] + " · " : ""}{question.type === "mcq" ? <AnswerContent question={question} index={Number(feedback.answer)} /> : <MathText>{`$${feedback.answer}$`}</MathText>}</p>
     <ol>{feedback.explanation.map((step,index) => <li key={index}><MathText>{step}</MathText></li>)}</ol>
     {review && tip && <p className="desmos-tip"><strong><ChartNoAxesCombined size={16} /> Desmos Tip</strong><span>{tip}</span></p>}
-    {review && question.type === "mcq" && <details className="review-distractors" open><summary>Why the other options don’t work</summary><ul>{question.choices.map((choice, index) => index !== feedback.answer &&
-      <li key={index}><strong>{letters[index]}.</strong> <MathText>{choice}</MathText> differs from the result in the final step.{entry.response === String(index) && " You selected this option."}</li>)}</ul></details>}
+    {review && question.type === "mcq" && <details className="review-distractors" open><summary>Why the other options don’t work</summary><ul>{question.choices.map((_, index) => index !== feedback.answer &&
+      <li key={index}><strong>{letters[index]}.</strong> <AnswerContent question={question} index={index} /> differs from the correct answer.{entry.response === String(index) && " You selected this option."}</li>)}</ul></details>}
     {!feedback.isCorrect && entry.response && <p className="solution-trap">{question.type === "mcq" ? `You chose ${letters[Number(entry.response)]}. Compare that value with the result in the last step.` : `You entered ${entry.response}. Compare it with the value obtained in the last step.`}</p>}
   </div>;
 }
 
-function Controls({ question, entry, locked, busy, reveal, eliminate, patch, submit, hide = false, review = false }: {
-  question: PublicQuestion; entry: Answer; locked: boolean; busy?: boolean; reveal: boolean; eliminate?: boolean;
+function Controls({ question, entry, locked, busy, eliminate, patch, submit, formId, hide = false, review = false }: {
+  question: PublicQuestion; entry: Answer; locked: boolean; busy?: boolean; eliminate?: boolean; formId?: string;
   patch?: (value: Answer) => void; submit?: (event: FormEvent<HTMLFormElement>) => void; hide?: boolean; review?: boolean;
 }) {
   const solution = hide ? undefined : entry.feedback;
   const savedResponse = review && hide ? undefined : entry.response;
-  return <form className="exam-answer" onSubmit={submit ?? ((event) => event.preventDefault())}>
+  return <form id={formId} className="exam-answer" onSubmit={submit ?? ((event) => event.preventDefault())}>
     {question.type === "mcq" ? <fieldset><legend>Choose one answer</legend>
-      {question.choices.map((choice,index) => {
+      {question.choices.map((_,index) => {
         const selected = savedResponse === String(index);
         const struck = entry.eliminated?.includes(index);
         const state = solution?.answer === index ? "correct" : solution && selected ? "wrong" : selected ? "selected" : "";
@@ -62,7 +68,7 @@ function Controls({ question, entry, locked, busy, reveal, eliminate, patch, sub
         return <div className="answer-option-row" key={index}>
           <motion.label whileTap={locked ? undefined : { scale: .98 }} className={`answer-option ${state} ${struck ? "eliminated" : ""}`}>
             <input type="radio" name={`answer-${question.id}`} checked={selected} disabled={locked || busy || !!struck} onChange={() => patch?.({ response: String(index), requestId: undefined })} />
-            <span className="option-letter">{letters[index]}</span><span className="answer-text"><MathText>{choice}</MathText></span>{state === "correct" && <Check size={17} />}{badge ? <span className="review-answer-badge">{badge}</span> : state === "wrong" && <X size={17} />}
+            <span className="option-letter">{letters[index]}</span><span className="answer-text"><AnswerContent question={question} index={index} /></span>{state === "correct" && <Check size={17} />}{badge ? <span className="review-answer-badge">{badge}</span> : state === "wrong" && <X size={17} />}
           </motion.label>
           {eliminate && (!locked || review) && <button className="eliminate-button" type="button" aria-label={`${struck ? "Undo elimination of" : "Eliminate"} option ${letters[index]}`} data-eliminated={!!struck} disabled={busy} onClick={() => {
             const eliminated = entry.eliminated ?? [];
@@ -76,17 +82,36 @@ function Controls({ question, entry, locked, busy, reveal, eliminate, patch, sub
     </fieldset> : review && !hide ? <div className="review-responses">
       <div className={savedResponse ? solution ? solution.isCorrect ? "correct" : "wrong" : "" : ""}><strong>Your Response</strong><span>{savedResponse ? <MathText>{`$${savedResponse}$`}</MathText> : "Unanswered"}</span></div>
       <div className={solution ? "correct" : ""}><strong>Accepted Correct Answer</strong><span>{solution ? <MathText>{`$${solution.answer}$`}</MathText> : "Unavailable"}</span></div>
-    </div> : <label className="exam-spr"><strong>Enter your answer</strong><span>Use an integer, decimal, or fraction such as 3/4.</span><input type="text" autoComplete="off" inputMode="text" maxLength={30} value={savedResponse ?? ""} readOnly={locked || busy} onChange={(event) => patch?.({ response: event.target.value, requestId: undefined })} placeholder="Enter a value" /></label>}
-    {reveal && !locked && <button className="button button-primary exam-check" disabled={busy || !whenValid(question,entry.response)} type="submit">{busy ? "Checking…" : "Check answer"}</button>}
+    </div> : <label className="exam-spr"><strong>Enter your answer</strong><input type="text" autoComplete="off" inputMode="text" maxLength={30} value={savedResponse ?? ""} readOnly={locked || busy} onChange={(event) => patch?.({ response: event.target.value, requestId: undefined })} placeholder="e.g. 3.5, -2, or 7/2" /></label>}
   </form>;
+}
+
+function ResponseDirections() {
+  return <aside className="numeric-directions" aria-labelledby="numeric-directions-heading">
+    <h2 id="numeric-directions-heading">Student-produced response</h2>
+    <ul>
+      <li>Enter one answer as an integer, decimal, or fraction.</li>
+      <li>If a fraction is too long, use its decimal equivalent.</li>
+      <li>Write a mixed number as an improper fraction or decimal.</li>
+      <li>Leave out units, commas, percent signs, and currency symbols.</li>
+    </ul>
+    <table><caption>Response examples</caption><thead><tr><th scope="col">Value</th><th scope="col">You can enter</th></tr></thead>
+      <tbody><tr><td>3.5</td><td>3.5 or 7/2</td></tr><tr><td>2/3</td><td>2/3 or .6667</td></tr></tbody>
+    </table>
+  </aside>;
 }
 
 function QuestionStem({ question, prompt, toolbar }: { question: PublicQuestion; prompt: RefObject<HTMLDivElement | null>; toolbar: React.ReactNode }) {
   return <section className="math-question-pane">
     <div className="exam-question-top math-question-toolbar">{toolbar}</div>
     {!question.source_crop && <FigureViewer figure={question} />}
-    <div className={question.source_crop ? "source-crop-prompt" : "exam-prompt"} ref={prompt}>
-      {question.source_crop ? <img className="source-book-question" src={question.source_crop} alt={question.figure_alt ?? question.prompt} /> : <MathText>{question.prompt}</MathText>}
+    <div className="exam-prompt" ref={prompt}>
+      {question.presentation ? question.presentation.stem.map((part, index) => typeof part === "string"
+        ? <p className="stem-copy" key={index}>{part}</p>
+        : part.zoom ? <FigureViewer key={index} figure={{ figure_alt: part.alt }} bookImage={part.image} />
+        : <img className="stem-art" key={index} src={part.image} alt={part.alt} draggable={false} />)
+        : question.source_crop ? <img className="source-book-question" src={question.source_crop} alt={question.figure_alt ?? question.prompt} />
+        : <MathText>{question.prompt}</MathText>}
     </div>
     {question.source_book && <p className="exam-source">{question.source_book}{question.source_page ? ` · p. ${question.source_page}` : ""}{question.source_item ? `, Q${question.source_item}` : ""}</p>}
   </section>;
@@ -134,10 +159,9 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
   const entry = session.entries[id] ?? empty;
   const remaining = session.deadline === undefined ? undefined : Math.max(0,Math.ceil((session.deadline-clock)/1000));
   const expired = remaining === 0;
-  const stream = session.reveal === "instant";
+  const stream = !session.test && session.reveal === "instant";
   const firstAdaptive = session.format === "adaptive" && session.module === 1;
   const label = session.test ? test?.title ?? session.title : session.title;
-  const validCount = moduleIds.filter((key) => { const item = lookup.get(key); return item && whenValid(item, session.entries[key]?.response); }).length;
   const moduleNumber = session.format === "hard" || session.format === "easy" ? 2 : session.module;
 
   useEffect(() => {
@@ -227,7 +251,7 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
   }
   async function check(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!stream || !question || working.current || expired || !whenValid(question,entry.response)) return;
+    if (!stream || !question || entry.feedback || working.current || expired || !whenValid(question,entry.response)) return;
     const response = entry.response;
     const requestId = entry.requestId ?? crypto.randomUUID();
     const seconds = timeSpent();
@@ -237,7 +261,7 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
     patch({ requestId });
     try {
       const { results, unsynced } = await postJson<{ results: Record<string,Feedback>; unsynced: boolean }>("/api/study", {
-        action: "grade", retry: session.source === "mistakes", requestId, entries: [{ id,response,seconds }],
+        action: "grade", instant: true, retry: session.source === "mistakes", requestId, entries: [{ id,response,seconds }],
       });
       const feedback = results[id];
       if (!feedback) throw new Error("No grade returned for this question.");
@@ -265,7 +289,6 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
     setNotice("");
     setExit(false);
     setGrid(false);
-    setModuleReview(false);
     setReference(false);
     setReport(false);
     if (directions.current) directions.current.open = false;
@@ -274,6 +297,7 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
         const { branch } = await postJson<{ branch: Branch }>("/api/study", { action: "route", test: test.id, requestId: session.id, entries: valid });
         update((previous) => ({ ...previous, entries: current, branch, deadline: undefined, remaining: 35*60_000, module: 2, index: 0, ids: [...ids,...test[branch].map((question) => question.id)] }));
         setCalculator((value) => ({ ...value, visible: false }));
+        setModuleReview(false);
         setTransition(true);
         return;
       }
@@ -333,20 +357,25 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
     setNotice("");
   }
 
+  if (moduleReview) return <ModuleReview current={session.index} busy={busy} isTest={!!session.test} continueTest={firstAdaptive} notice={notice}
+    back={() => { setModuleReview(false); requestAnimationFrame(() => heading.current?.focus()); }}
+    jump={(index) => { navigate(index); setModuleReview(false); requestAnimationFrame(() => heading.current?.focus()); }}
+    finish={() => void finish(false)}
+    items={moduleIds.map((key) => {
+      const item = lookup.get(key);
+      const state = session.entries[key];
+      return { id: key, answered: !!item && whenValid(item, state?.response), flagged: !!state?.flagged };
+    })} />;
+
   return <main className="exam-shell exam-compact exam-math">
     <ExamHeader title={session.test ? `${label.split(" · ")[0]} · Module ${moduleNumber}` : label}
       calculator={calculator.visible} toggleCalculator={() => setCalculator(({ visible }) => ({ opened: true, visible: !visible }))} openReference={() => setReference(true)}
       center={<><strong>{remaining === undefined ? "Untimed" : hideTimer ? "—:—" : timeLabel(remaining)}</strong>{remaining !== undefined && <button onClick={() => setHideTimer(!hideTimer)}>{hideTimer ? "Show" : "Hide"}</button>}</>}
       details={<details className="exam-directions-popover" ref={directions}><summary className="direction-trigger">Directions <ChevronDown size={14} /></summary><div className="exam-directions"><p>For multiple-choice questions, choose the best answer from the four options. For questions with an input field, enter an integer, decimal, or fraction.</p><p>Use Desmos and the reference sheet at any time. You can flag a question and return to it before submitting {session.test ? "the module" : "the drill"}.</p><p>Keyboard shortcuts: A–D select an option, arrow keys move between questions, and M toggles the review flag.</p></div></details>} tools={<details className="exam-more" ref={more}><summary><Ellipsis size={20} /><span>More</span></summary><div className="exam-menu"><button onClick={() => { if (more.current) more.current.open = false; void toggleFullscreen(); }}>{fullscreen ? <Minimize size={17} /> : <Maximize size={17} />} {fullscreen ? "Exit full screen" : "Full screen"}</button><button aria-pressed={scratch} onClick={() => { setScratch(!scratch); if (more.current) more.current.open = false; }}><NotebookPen size={17} /> Highlights &amp; Notes</button><button aria-pressed={lineReader} onClick={() => { setLineReader(!lineReader); if (more.current) more.current.open = false; }}><Focus size={17} /> Line Reader</button><button onClick={() => { setExit(true); if (more.current) more.current.open = false; }} disabled={busy}><X size={17} /> Exit</button></div></details>} />
     {notice && <p className="exam-notice text-wrong" role="alert">{notice}</p>}
-    {moduleReview ? <section className="math-column module-review">
-      <div className="module-review-heading"><span className="study-kicker">{label}</span><h1>Review before submitting</h1><p>{validCount} of {moduleIds.length} answered · {moduleIds.filter((key) => session.entries[key]?.flagged).length} flagged for review</p></div>
-      <div className="review-question-list">{moduleIds.map((key, index) => {
-        const item = lookup.get(key);
-        const state = session.entries[key];
-        return <button key={key} onClick={() => { navigate(index); setModuleReview(false); }}><strong>{index + 1}</strong><span>{item ? skills[skillFor(key, item.domain)]?.name : "Question"}</span><small>{state?.flagged && <Flag size={14} />}{item && whenValid(item, state?.response) ? "Answered" : "Unanswered"}</small></button>;
-      })}</div>
-    </section> : <QuestionTransition id={id}>
+    <QuestionTransition id={id} layout={question.type === "spr" ? "numeric" : undefined}>
+      {question.type === "spr" && <ResponseDirections />}
+      <div className="question-work">
       <QuestionStem question={question} prompt={prompt} toolbar={<>
           <h1 ref={heading} tabIndex={-1}><span aria-hidden="true">{session.index+1}</span><span className="sr-only">Question {session.index+1}</span></h1>
           <button className="exam-mark" aria-pressed={!!entry.flagged} onClick={() => patch({ flagged:!entry.flagged })}><Flag size={17} fill={entry.flagged ? "currentColor" : "none"} /> Mark for Review</button>
@@ -354,15 +383,17 @@ export function Exam({ session, lookup, test, update, record, complete, saveExit
           {question.type === "mcq" && <button className="exam-mark abc-mark" aria-pressed={eliminate} onClick={() => setEliminate(!eliminate)} aria-label="Option eliminator" title="Option eliminator">ABC</button>}
       </>} />
       <section className="math-answer-pane">
-        <Controls question={question} entry={entry} locked={!!entry.feedback || expired || transition} busy={busy} reveal={stream} eliminate={eliminate} patch={patch} submit={check} />
+        <Controls question={question} entry={entry} locked={!!entry.feedback || expired || transition} busy={busy} eliminate={eliminate} patch={patch} submit={stream ? check : undefined} formId={stream ? `drill-response-${id}` : undefined} />
         {entry.feedback && <Solution question={question} entry={entry} />}
       </section>
-    </QuestionTransition>}
+      </div>
+    </QuestionTransition>
     <ExamFooter student={student} index={session.index} count={moduleIds.length} open={grid} map={() => setGrid(true)}>
-      {moduleReview ? <><button className="button button-outline" onClick={() => setModuleReview(false)}>Back</button><button className="button button-primary" disabled={busy} onClick={() => void finish(false)}>{firstAdaptive ? "Submit module" : "Submit and grade"}</button></> : <>
-        <button className="button button-outline" disabled={session.index === 0 || busy} onClick={() => navigate(session.index-1)}>Back</button>
-        <button className="button button-primary" disabled={busy} onClick={() => session.index < moduleIds.length-1 && !expired ? navigate(session.index+1) : setModuleReview(true)}>{busy ? "Working…" : session.index < moduleIds.length-1 && !expired ? "Next" : "Review"}</button>
-      </>}
+      <button className="button button-outline" disabled={session.index === 0 || busy} onClick={() => navigate(session.index-1)}>Back</button>
+      {stream && !entry.feedback && <button type="submit" form={`drill-response-${id}`} className="button button-primary exam-footer-check"
+        disabled={busy || expired || !whenValid(question, entry.response)}>{busy ? "Checking…" : "Check answer"}</button>}
+      <button className={`button ${stream && !entry.feedback ? "button-outline" : "button-primary"}`} disabled={busy}
+        onClick={() => session.index < moduleIds.length-1 && !expired ? navigate(session.index+1) : setModuleReview(true)}>{session.index < moduleIds.length-1 && !expired ? "Next" : "Review"}</button>
     </ExamFooter>
     {lineReader && !moduleReview && <LineReader key={id} prompt={prompt} close={closeLineReader} />}
     {calculator.opened && <CalculatorWindow open={calculator.visible} close={() => setCalculator((value) => ({ ...value, visible:false }))} />}
@@ -455,15 +486,18 @@ export function Review({ result, lookup, student, close }: { result: Result; loo
       <button aria-pressed={!wrong} onClick={() => setWrong(false)}>All</button>
       <button aria-pressed={wrong} onClick={() => { setWrong(true); if (status(id) !== "incorrect") { const first = result.ids.findIndex((key) => status(key) === "incorrect"); if (first >= 0) jump(first); } }}>Wrong</button>
     </div><button className="button button-outline" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>{hidden ? "Show answers" : "Hide answers"}</button></div>
-    {question ? <QuestionTransition id={id}>
+    {question ? <QuestionTransition id={id} layout={question.type === "spr" ? "numeric" : undefined}>
+      {question.type === "spr" && <ResponseDirections />}
+      <div className="question-work">
       <QuestionStem question={question} prompt={prompt} toolbar={<>
         <h1 ref={questionHeading} tabIndex={-1}><span aria-hidden="true">{pageIds.indexOf(id) + 1}</span><span className="sr-only">Question {pageIds.indexOf(id) + 1}</span></h1>
         {!hidden && !entry.response && <span className="badge review-unanswered">Unanswered</span>}
       </>} />
       <section className="math-answer-pane">
-        <Controls question={question} entry={entry} locked reveal={false} eliminate={eliminate} hide={hidden} review patch={(change) => setEliminated((current) => ({ ...current, [id]: change.eliminated ?? [] }))} />
+        <Controls question={question} entry={entry} locked eliminate={eliminate} hide={hidden} review patch={(change) => setEliminated((current) => ({ ...current, [id]: change.eliminated ?? [] }))} />
         {!hidden && <Solution question={question} entry={entry} review />}
       </section>
+      </div>
     </QuestionTransition> : <section className="math-column"><p>{wrong ? "No wrong answers in this result." : "Question unavailable."}</p></section>}
     <ExamFooter student={student} index={pageIds.indexOf(id)} count={pageIds.length} open={grid} map={() => setGrid(true)}>
       <button className="button button-outline" disabled={position <= 0} onClick={() => jump(offsets[position - 1])}>Back</button>

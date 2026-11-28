@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Modal } from "./modal";
 import { CollectionFilters } from "./question-filters";
 import { sortExamsChronologically } from "@/lib/examCodenames";
-import { difficulties } from "@/lib/question-types";
 import { motion } from "framer-motion";
 import { DropList } from "./drop-list";
 import { BerryMascot } from "./BerryMascot";
@@ -162,15 +161,14 @@ export function DrillView({ bank, summary, launch, pack, hardMode }: { bank: Pub
   const preset = domains.find((domain) => domain === params.get("domain"));
   const [selectedDomains, setDomains] = useState<Domain[]>(preset ? [preset] : [...domains]);
   const [selectedSkills, setSkills] = useState<number[]>([]);
-  const [difficulty, setDifficulty] = useState<DifficultyChoice>("All");
+  const [difficulty, setDifficulty] = useState<DifficultyChoice>([]);
   const [dropFilter, setDropFilter] = useState("");
-  const [sourceFilter, setSourceFilter] = useState("");
   const [fresh, setFresh] = useState(false);
   const [inOrder, setInOrder] = useState(false);
   const available = bank.filter((question) => (inOrder || (selectedDomains.includes(question.domain) &&
     (!selectedSkills.length || selectedSkills.includes(skillFor(question.id, question.domain, question.subtopic))))) &&
-    (difficulty === "All" || question.difficulty === difficulty) &&
-    (!dropFilter || question.drop_name === dropFilter) && (!sourceFilter || question.source_book === sourceFilter) && (!fresh || !summary.byQuestion.has(question.id)));
+    (!difficulty.length || difficulty.includes(question.difficulty)) &&
+    (!dropFilter || question.drop_name === dropFilter) && (!fresh || !summary.byQuestion.has(question.id)));
   const range = useQuestionRange(available.length);
   const count = pack ? range.count : Math.min(available.length, bankDrillLimit);
 
@@ -190,6 +188,9 @@ export function DrillView({ bank, summary, launch, pack, hardMode }: { bank: Pub
     return stats;
   }, [bank, pack, summary.byQuestion]);
   const shownSkills = summary.bySkill.filter((skill) => selectedDomains.includes(skill.domain) && (!pack || packSkills.has(skill.id)));
+  const focusSkills = pack ? [] : summary.bySkill.filter((skill) => skill.total >= 2 && skill.percent < 100)
+    .sort((a, b) => a.percent - b.percent || b.total - a.total).slice(0, 3);
+
 
   function applyDomains(next: Domain[]) {
     setDomains(next);
@@ -224,6 +225,15 @@ export function DrillView({ bank, summary, launch, pack, hardMode }: { bank: Pub
     </div>}
     <div className="bank-layout practice-layout">
       <div className="practice-filters">
+        {focusSkills.length > 0 && <section className="study-card drill-focus">
+          <div className="card-heading"><h2>Skills to work on</h2></div>
+          <div className="drill-focus-grid">{focusSkills.map((skill) =>
+            <button type="button" className="skill-tile" key={skill.id} aria-pressed={selectedSkills.includes(skill.id)} onClick={() => {
+              setDomains([skill.domain]);
+              setSkills([skill.id]);
+              range.setStart(undefined);
+            }}><strong>{skill.name}</strong><small>{skill.percent}% accuracy · {skill.total} attempted</small></button>)}</div>
+        </section>}
         {inOrder ? <section className="study-card ordered-drop"><h2>Pack order</h2><p className="secondary">Showing matching questions in their original Drop order.</p>
           {available.length ? <ol>{available.map((question) => <li key={question.id}><span>{bank.indexOf(question) + 1}</span><strong>{skills[skillFor(question.id, question.domain, question.subtopic)]?.name}</strong><span className={`difficulty ${question.difficulty.toLowerCase()}`}>{question.difficulty}</span></li>)}</ol> : <p className="empty-small">No questions match these settings.</p>}
         </section> : <>
@@ -245,13 +255,13 @@ export function DrillView({ bank, summary, launch, pack, hardMode }: { bank: Pub
       <DrillSettings count={count} fresh={fresh} changeFresh={(value) => { setFresh(value); range.setStart(undefined); }} launch={start}
         footer={<><p>{questionCount(available.length)} {available.length === 1 ? "matches" : "match"}</p>{!pack && available.length > bankDrillLimit && <p>Up to {bankDrillLimit} per drill</p>}</>}>
         {!pack && <h2>Drill settings</h2>}
-        {!pack && <CollectionFilters drop={dropFilter} source={sourceFilter} changeDrop={setDropFilter} changeSource={setSourceFilter} />}
+        {!pack && <CollectionFilters drop={dropFilter} changeDrop={setDropFilter} />}
         <DifficultySelector showTier={!pack} choice={difficulty} change={(value) => { setDifficulty(value); range.setStart(undefined); }} />
         {pack && <fieldset className="range-settings"><legend>How many questions</legend>
           <RangePreview range={range} total={available.length} />
           <RangeFields range={range} total={available.length} />
           <p className="secondary">Friends who choose the same skills and numbers get the same questions in the same order.</p>
-          {(fresh || difficulty !== "All" || !inOrder && available.length !== bank.length) && <p className="secondary">The range is numbered within the matching questions.</p>}
+          {(fresh || difficulty.length > 0 || !inOrder && available.length !== bank.length) && <p className="secondary">The range is numbered within the matching questions.</p>}
         </fieldset>}
       </DrillSettings>
     </div>
@@ -361,9 +371,8 @@ export function MistakesView({ lookup, summary, launch, pack, clearPack, review 
   const [fixed,setFixed] = useState(false);
   const [skill,setSkill] = useState<number>();
   const [drop, setDrop] = useState("");
-  const [source, setSource] = useState("");
   const [domain, setDomain] = useState("");
-  const [difficulty, setDifficulty] = useState("");
+  const [difficulty, setDifficulty] = useState<DifficultyChoice>([]);
   const all = [...summary.byQuestion.entries()].flatMap(([id, entry]) => {
     const question = lookup.get(id);
     return !question || !entry.missed || (pack && !pack.includes(id)) ? [] : [{ question, ...entry, skill: skillFor(id,question.domain,question.subtopic) }];
@@ -372,8 +381,8 @@ export function MistakesView({ lookup, summary, launch, pack, clearPack, review 
   const done = all.filter(({ latest }) => latest.feedback.isCorrect);
   const byFilters = (item: (typeof all)[number]) =>
     (skill === undefined || item.skill === skill) && (!drop || item.question.drop_name === drop) &&
-    (!source || item.question.source_book === source) && (!domain || item.question.domain === domain) &&
-    (!difficulty || item.question.difficulty === difficulty);
+    (!domain || item.question.domain === domain) &&
+    (!difficulty.length || difficulty.includes(item.question.difficulty));
   const matchedRedo = redo.filter(byFilters);
   const filtered = fixed ? done.filter(byFilters) : matchedRedo;
   function reviewMistake(questionId: string) {
@@ -388,9 +397,9 @@ export function MistakesView({ lookup, summary, launch, pack, clearPack, review 
     <PageHeading label="Progress" title="My Mistakes" detail="Revisit missed questions and see which ones you’ve fixed." actions={<button className="button button-primary" disabled={!matchedRedo.length} onClick={() => retry(matchedRedo.slice(0,30).map(({ question }) => question.id))}>Redo all</button>} />
     <section className="study-card mistakes-panel">
       <div className="card-heading"><div className="seg-tabs" aria-label="Mistake status"><button aria-pressed={!fixed} onClick={() => {setFixed(false);setSkill(undefined);}}>To redo · {redo.length}</button><button aria-pressed={fixed} onClick={() => {setFixed(true);setSkill(undefined);}}>Fixed · {done.length}</button></div>{pack && <button className="text-link" onClick={clearPack}>Clear pack filter</button>}</div>
-      <CollectionFilters drop={drop} source={source} changeDrop={setDrop} changeSource={setSource} />
+      <CollectionFilters drop={drop} changeDrop={setDrop} />
       <div className="collection-filters"><label>Domain<select value={domain} onChange={(event) => { setDomain(event.target.value); setSkill(undefined); }}><option value="">All Domains</option>{domains.map((value) => <option key={value}>{value}</option>)}</select></label>
-        <label>Difficulty<select value={difficulty} onChange={(event) => setDifficulty(event.target.value)}><option value="">All</option>{difficulties.map((value) => <option key={value} value={value}>{value === "Hard" ? "Hard — 750+ Level" : value}</option>)}</select></label></div>
+        <DifficultySelector choice={difficulty} change={setDifficulty} /></div>
       <div className="pill-wrap"><button className="filter-pill" onClick={() => setSkill(undefined)} aria-pressed={skill === undefined}>All skills</button>{[...new Set((fixed ? done : redo).map((item) => item.skill))].map((id) => <button key={id} className="filter-pill" onClick={() => setSkill(id)} aria-pressed={skill === id}>{skills[id]?.name}</button>)}</div>
       {!filtered.length ? <p className="empty-small">No questions match this view.</p> : skills.map(({ id, name }) => {
         const group = filtered.filter((item) => item.skill === id);

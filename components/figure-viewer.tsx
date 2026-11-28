@@ -36,14 +36,14 @@ function CoordinateGraph({ graph }: { graph: Graph }) {
   </svg>;
 }
 
-export function FigureViewer({ figure }: { figure: Figure }) {
+export function FigureViewer({ figure, bookImage }: { figure: Figure; bookImage?: string }) {
   const [zoom, setZoom] = useState(100);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [open, setOpen] = useState(false);
   const [imageError, setImageError] = useState<string>();
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const graph = graphConfig(figure.graph);
-  const image = imageSource(figure.image_url);
+  const image = bookImage && /^\/mathbook-layout\/[a-z0-9-]+\.webp$/.test(bookImage) ? bookImage : imageSource(figure.image_url);
   if (!figure.diagram && !graph && !image) return null;
   function changeZoom(value: number) {
     setZoom(value);

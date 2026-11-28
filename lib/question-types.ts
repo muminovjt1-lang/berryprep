@@ -11,6 +11,13 @@ export type Domain = (typeof domains)[number];
 export const difficulties = ["Easy", "Medium", "Hard"] as const;
 export type Difficulty = (typeof difficulties)[number];
 
+export type QuestionImage = { image: string; alt: string; zoom?: boolean };
+export type QuestionPresentation = {
+  stem: (string | QuestionImage)[];
+  choices?: [string, string, string, string];
+  optionMedia?: Partial<Record<number, QuestionImage>>;
+};
+
 type CommonQuestion = {
   id: string;
   domain: Domain;
@@ -23,6 +30,7 @@ type CommonQuestion = {
   subtopic?: string;
   source_book?: string;
   source_crop?: string;
+  presentation?: QuestionPresentation;
   accepted_answers?: string[];
   source_page?: number;
   source_item?: number;
@@ -51,7 +59,7 @@ export type Feedback = {
 export const MOCK_MINUTES_PER_MODULE = 35;
 
 export function publicQuestion(question: Question): PublicQuestion {
-  const { id, domain, difficulty, type, prompt, diagram, image_url, figure_alt, graph, drop_name, exam_month, exam_year, subtopic, source_book, source_crop, source_page, source_item } = question;
-  const shared = { id, domain, difficulty, prompt, diagram, image_url, figure_alt, graph, drop_name, exam_month, exam_year, subtopic, source_book, source_crop, source_page, source_item };
-  return type === "mcq" ? { ...shared, type, choices: question.choices } : { ...shared, type };
+  const { id, domain, difficulty, type, prompt, diagram, image_url, figure_alt, graph, drop_name, exam_month, exam_year, subtopic, source_book, source_crop, source_page, source_item, presentation } = question;
+  const shared = { id, domain, difficulty, prompt, diagram, image_url, figure_alt, graph, drop_name, exam_month, exam_year, subtopic, source_book, source_crop, source_page, source_item, presentation };
+  return type === "mcq" ? { ...shared, type, choices: presentation?.choices ?? question.choices } : { ...shared, type };
 }

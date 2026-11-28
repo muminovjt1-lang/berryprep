@@ -5,6 +5,7 @@ import { isCorrect, numericValue } from "@/lib/questions";
 import type { Feedback, Question } from "@/lib/question-types";
 import type { Branch } from "@/lib/study-types";
 import { supabaseServer } from "@/lib/supabase/server";
+import { hasSupabaseSessionCookie } from "@/lib/supabase/config";
 
 type Submitted = { response: string; seconds: number };
 const examQuestions = new Map([...testForms.flatMap(({ first, hard, easy }) => [...first, ...hard, ...easy]), ...mockModules.flat()].map((question) => [question.id, question]));
@@ -63,6 +64,28 @@ export async function POST(request: Request) {
     if (!Array.isArray(omitted) || omitted.length + entries.size > 60 ||
       omitted.some((key: unknown) => typeof key !== "string" || !validId.test(key) || entries.has(key)) ||
       new Set(omitted).size !== omitted.length || (body.test && omitted.some((key) => !allowed.has(key)))) throw new RequestError("Invalid omitted-question list.");
+
+    if (body.instant === true && !body.test && entries.size === 1 && omitted.length === 0) {
+      const [id, entry] = entries.entries().next().value!;
+      const question = allowed.get(id) ?? (body.retry === true ? examQuestions.get(id) : undefined);
+      const rpc = question ? "berry_record_practice_attempt" : "berry_submit_custom";
+      const feedback = question ? check(question, entry.response) : null;
+      const signed = hasSupabaseSessionCookie(request.headers.get("cookie"));
+      const instantClient = signed ? await supabaseServer() : null;
+      if (!question && (!instantClient || /^(exam|mock)-/i.test(id))) throw new RequestError("Question unavailable.", 404);
+      if (!instantClient) return json({ results: { [id]: feedback }, solutions: {}, unsynced: false });
+
+      const { data, error } = await instantClient.rpc(rpc, {
+        question: id, submitted: entry.response, duration: entry.seconds, submission_id: submissionId,
+      });
+      if (!error && data) return json({ results: { [id]: feedback ?? data }, solutions: {}, unsynced: false });
+      if (error?.code === "PT429") throw new RequestError("Too many submissions. Try again in a minute.", 429);
+      if (error?.code === "PT404") throw new RequestError("Question unavailable.", 404);
+      if (error?.code === "PT409") throw new RequestError("This submission was already used.", 409);
+      if (error?.code === "22023" && error.message !== "Question unavailable") throw new RequestError("An answer is invalid.");
+      if (feedback && error?.code === "22023") return json({ results: { [id]: feedback }, solutions: {}, unsynced: true });
+      // Before the migration or after an expired session, use the existing verified path.
+    }
 
     const client = await supabaseServer();
     const auth = client ? await client.auth.getUser() : null;

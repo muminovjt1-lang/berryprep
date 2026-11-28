@@ -1,8 +1,9 @@
 import "server-only";
 import archive from "./mathbook-archive.json";
+import layout from "./mathbook-layout.json";
 import { bookQuestions as curated } from "./book-questions";
 import { getDropCodename } from "@/lib/examCodenames";
-import { domains, type Domain, type Question, type Difficulty } from "@/lib/question-types";
+import { domains, type Domain, type Question, type Difficulty, type QuestionPresentation } from "@/lib/question-types";
 
 type ArchiveItem = {
   id: string; book: string; edition: string; page: number | null; item: number; group: string; domain: string;
@@ -10,6 +11,8 @@ type ArchiveItem = {
   type: string | null; answers: string[]; fingerprint: string | null; shape: string | null; complexity: number; crop: string | null;
 };
 
+type LayoutRow = [QuestionPresentation["stem"], QuestionPresentation["choices"] | null, QuestionPresentation["optionMedia"] | null];
+const layouts = layout as unknown as Record<string, LayoutRow | undefined>;
 const custom = new Map(curated.map((question) => [question.id, question]));
 
 export type BookCandidate = { question: Question; fingerprint: string; shape: string; complexity: number; words: Set<string> };
@@ -27,8 +30,10 @@ for (const item of archive as ArchiveItem[]) {
   const difficulty: Difficulty = item.edition === "hard" || item.complexity >= 18 ? "Hard" : item.complexity < 6 ? "Easy" : "Medium";
   const answer = item.answers[0];
   const description = `${item.book}, page ${item.page}, question ${item.item}.`;
+  const native = layouts[item.id];
+  const presentation = native ? { stem: native[0], choices: native[1] ?? undefined, optionMedia: native[2] ?? undefined } : undefined;
   const common = {
-    ...metadata, difficulty, prompt: description, source_crop: item.crop,
+    ...metadata, difficulty, prompt: presentation?.stem.map((block) => typeof block === "string" ? block : block.alt).join(" ") || description, source_crop: item.crop, presentation,
     figure_alt: item.text?.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").slice(0, 1500) || description,
     explanation: [`The published answer key lists ${item.type === "mcq" ? "choice " + item.key?.toUpperCase() : item.answers.map((value) => "$" + value + "$").join(" or ")}. ${description}`],
   };

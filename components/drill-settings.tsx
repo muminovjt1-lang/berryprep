@@ -5,7 +5,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { difficulties, type Difficulty } from "@/lib/question-types";
 
-export type DifficultyChoice = Difficulty | "All";
+export type DifficultyChoice = readonly Difficulty[];
 
 const maxMinutes = 1440;
 
@@ -52,11 +52,18 @@ export function RangePreview({ range, total, numbered }: { range: ReturnType<typ
 export function DifficultySelector({ choice, change, showTier }: { choice: DifficultyChoice; change: (choice: DifficultyChoice) => void; showTier?: boolean }) {
   return <fieldset className="difficulty-options">
     <legend>Difficulty</legend>
-    <div className="pill-wrap">{(["All", ...difficulties] as const).map((value) =>
-      <motion.button whileTap={{ scale: .98 }} type="button" className="filter-pill" key={value} aria-pressed={choice === value} onClick={() => change(value)}>
-        {choice === value && <Check size={14} aria-hidden="true" />} {value === "Hard" && showTier ? "Hard — 750+ Level" : value}
-      </motion.button>
-    )}</div>
+    <div className="pill-wrap">
+      {(["All", ...difficulties] as const).map((value) => {
+        const active = value === "All" ? !choice.length : choice.includes(value);
+        return <motion.button whileTap={{ scale: .98 }} type="button" className="filter-pill" key={value} aria-pressed={active} onClick={() => {
+          if (value === "All") { change([]); return; }
+          const next = active ? choice.filter((item) => item !== value) : [...choice, value];
+          change(next.length === difficulties.length ? [] : next);
+        }}>
+          {active && <Check size={14} aria-hidden="true" />} {value === "Hard" && showTier ? "Hard — 750+ Level" : value}
+        </motion.button>;
+      })}
+    </div>
   </fieldset>;
 }
 

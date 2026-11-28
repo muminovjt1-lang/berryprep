@@ -12,6 +12,7 @@ const files = new Map([
   ["./extracted-books", "data/extracted-books.ts"],
   ["./monthly-forms", "data/monthly-forms.ts"],
   ["./mathbook-archive.json", "data/mathbook-archive.json"],
+  ["./mathbook-layout.json", "data/mathbook-layout.json"],
   ["./book-questions", "data/book-questions.ts"],
   ["./questions", "data/questions.ts"],
   ["./expanded", "data/expanded.ts"],

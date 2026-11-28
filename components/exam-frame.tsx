@@ -38,18 +38,18 @@ export function QuestionMap({ title, close, legend, children, actions }: {
   </Modal>;
 }
 
-const AnimatedQuestion = forwardRef<HTMLDivElement, { children: ReactNode }>(function AnimatedQuestion({ children }, ref) {
+const AnimatedQuestion = forwardRef<HTMLDivElement, { children: ReactNode; layout?: "numeric" }>(function AnimatedQuestion({ children, layout }, ref) {
   const reduce = useReducedMotion();
   const present = useIsPresent();
   return <motion.div ref={ref} inert={!present} aria-hidden={!present || undefined}
       initial={reduce ? false : { opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }}
-      exit={reduce ? undefined : { opacity: 0, x: -10 }} transition={{ duration: reduce ? 0 : .18, ease: "easeOut" }} className="math-column">
+      exit={reduce ? undefined : { opacity: 0, x: -10 }} transition={{ duration: reduce ? 0 : .18, ease: "easeOut" }} className={`math-column${layout === "numeric" ? " numeric-layout" : ""}`}>
     {children}
   </motion.div>;
 });
 
-export function QuestionTransition({ id, children }: { id: string; children: ReactNode }) {
+export function QuestionTransition({ id, children, layout }: { id: string; children: ReactNode; layout?: "numeric" }) {
   return <div className="exam-question-transition"><AnimatePresence initial={false} mode="popLayout">
-    <AnimatedQuestion key={id}>{children}</AnimatedQuestion>
+    <AnimatedQuestion key={id} layout={layout}>{children}</AnimatedQuestion>
   </AnimatePresence></div>;
 }
